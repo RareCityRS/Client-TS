@@ -56,6 +56,7 @@ export default class Ground {
     readonly faceVertexB: Int32Array;
     readonly faceVertexC: Int32Array;
     readonly faceTexture: Int32Array | null;
+    readonly featheredColours: Int32Array | null;
     readonly flat: boolean;
     readonly minimapUnderlay: number;
     readonly minimapOverlay: number;
@@ -69,7 +70,7 @@ export default class Ground {
         heightSW: number, heightSE: number, heightNE: number, heightNW: number,
         colourSW: number, colourSE: number, colourNE: number, colourNW: number,
         colour2SW: number, colour2SE: number, colour2NE: number, colour2NW: number,
-        overlay: number, underlay: number
+        overlay: number, underlay: number, featherSand = false
     ) {
         this.flat = !(heightSW !== heightSE || heightSW !== heightNE || heightSW !== heightNW);
         this.overlayShape = shape;
@@ -269,6 +270,24 @@ export default class Ground {
                 if (this.faceTexture) {
                     this.faceTexture[t] = texture;
                 }
+            }
+        }
+
+        this.featheredColours = featherSand ? new Int32Array(faceCount * 3).fill(-1) : null;
+        if (this.featheredColours) {
+            let snowVertices = 0;
+            for (let face = 0; face < faceCount; face++) {
+                if (paths[face * 4] === 0) continue;
+                snowVertices |= (1 << this.faceVertexA[face]) | (1 << this.faceVertexB[face]) | (1 << this.faceVertexC[face]);
+            }
+            for (let face = 0; face < faceCount; face++) {
+                if (paths[face * 4] !== 0) continue;
+                const a = this.faceVertexA[face], b = this.faceVertexB[face], c = this.faceVertexC[face];
+                const mask = (1 << a) | (1 << b) | (1 << c);
+                if ((mask & snowVertices) === 0) continue;
+                this.featheredColours[face * 3] = (1 << a) & snowVertices ? secondaryColours[a] : primaryColours[a];
+                this.featheredColours[face * 3 + 1] = (1 << b) & snowVertices ? secondaryColours[b] : primaryColours[b];
+                this.featheredColours[face * 3 + 2] = (1 << c) & snowVertices ? secondaryColours[c] : primaryColours[c];
             }
         }
     }

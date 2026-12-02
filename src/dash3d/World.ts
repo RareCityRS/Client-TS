@@ -76,7 +76,8 @@ const TEXTURE_AVERAGE = Uint16Array.of(
     5056, // lava
     41, 41, 41, 41, 41, 41, 41, 41, 41, 41, 41, 41, 41, 41,
     3131, // pebblefloor
-    41, 41, 41
+    41, 41, 41,
+    39026 // catcity_ice_frosted
 );
 
 const OCCLUDER_LEVELS = 4;
@@ -244,7 +245,7 @@ export default class World {
         heightSW: number, heightSE: number, heightNE: number, heightNW: number,
         colourSW: number, colourSE: number, colourNE: number, colourNW: number,
         colour2SW: number, colour2SE: number, colour2NE: number, colour2NW: number,
-        overlay: number, underlay: number
+        overlay: number, underlay: number, featherSand = false
     ): void {
         if (shape === TerrainOverlayShape.PLAIN) {
             for (let l: number = level; l >= 0; l--) {
@@ -294,7 +295,7 @@ export default class World {
                     heightSW, heightSE, heightNE, heightNW,
                     colourSW, colourSE, colourNE, colourNW,
                     colour2SW, colour2SE, colour2NE, colour2NW,
-                    overlay, underlay
+                    overlay, underlay, featherSand
                 );
             }
         }
@@ -501,6 +502,10 @@ export default class World {
         }
 
         this.dynamicCount = 0;
+    }
+
+    getSceneSquare(level: number, x: number, z: number): Square | null {
+        return this.squares[level]?.[x]?.[z] ?? null;
     }
 
     getWall(level: number, x: number, z: number): Wall | null {
@@ -2173,6 +2178,10 @@ export default class World {
                             this.getTable(textureAverage, ground.faceColourA[v]), this.getTable(textureAverage, ground.faceColourB[v]), this.getTable(textureAverage, ground.faceColourC[v])
                         );
                     }
+                } else if (ground.featheredColours && ground.featheredColours[v * 3] !== -1) {
+                    const colours = ground.featheredColours;
+                    Pix3D.rgbGroundTriangle(x0, x1, x2, y0, y1, y2,
+                        Pix3D.colourTable[colours[v * 3]], Pix3D.colourTable[colours[v * 3 + 1]], Pix3D.colourTable[colours[v * 3 + 2]]);
                 } else {
                     if (ground.faceColourA[v] !== 12345678) {
                         Pix3D.gouraudTriangle(

@@ -313,7 +313,8 @@ export default class ClientBuild {
                                         ClientBuild.getOCol(t2Colour, lightNE),
                                         ClientBuild.getOCol(t2Colour, lightNW),
                                         underlay,
-                                        overlay
+                                        overlay,
+                                        flo.debugname === 'catcity_snow_feather' && t1Colour >= 0 && texture === -1
                                     );
                                 }
                             }

@@ -4,6 +4,8 @@ import Pix8 from '#/graphics/Pix8.js';
 import JagFile from '#/io/JagFile.js';
 import { Int32Array2d, TypedArray1d } from '#/util/Arrays.js';
 
+const TEXTURE_CAPACITY = 51;
+
 export default class Pix3D extends Pix2D {
     static lowMem: boolean = false;
     static lowDetail: boolean = true;
@@ -14,12 +16,12 @@ export default class Pix3D extends Pix2D {
     static cosTable: Int32Array = new Int32Array(2048);
     static colourTable: Int32Array = new Int32Array(65536);
 
-    static textures: (Pix8 | null)[] = new TypedArray1d(50, null);
-    private static texTrans: boolean[] = new TypedArray1d(50, false);
-    private static texAverage: Int32Array = new Int32Array(50);
-    static activeTexels: (Int32Array | null)[] = new TypedArray1d(50, null);
-    static texCycle: Int32Array = new Int32Array(50);
-    static texPal: (Int32Array | null)[] = new TypedArray1d(50, null);
+    static textures: (Pix8 | null)[] = new TypedArray1d(TEXTURE_CAPACITY, null);
+    private static texTrans: boolean[] = new TypedArray1d(TEXTURE_CAPACITY, false);
+    private static texAverage: Int32Array = new Int32Array(TEXTURE_CAPACITY);
+    static activeTexels: (Int32Array | null)[] = new TypedArray1d(TEXTURE_CAPACITY, null);
+    static texCycle: Int32Array = new Int32Array(TEXTURE_CAPACITY);
+    static texPal: (Int32Array | null)[] = new TypedArray1d(TEXTURE_CAPACITY, null);
     static numTextures: number = 0;
     static originX: number = 0;
     static originY: number = 0;
@@ -30,6 +32,8 @@ export default class Pix3D extends Pix2D {
     static cycle: number = 0;
     static scanline: Int32Array = new Int32Array();
     static hclip: boolean = false;
+    private static readonly groundRgb = new Float64Array(9);
+    private static groundRgbActive = false;
     static trans: number = 0;
 
     static {
@@ -90,8 +94,12 @@ export default class Pix3D extends Pix2D {
 
     static unpackTextures(textures: JagFile): void {
         this.numTextures = 0;
+        this.textures.fill(null);
+        this.texAverage.fill(0);
+        this.texPal.fill(null);
 
-        for (let i: number = 0; i < 50; i++) {
+        for (let i: number = 0; i < TEXTURE_CAPACITY; i++) {
+            this.pushTexture(i);
             try {
                 this.textures[i] = Pix8.depack(textures, i.toString());
 
@@ -287,7 +295,7 @@ export default class Pix3D extends Pix2D {
             }
         }
 
-        for (let id: number = 0; id < 50; id++) {
+        for (let id: number = 0; id < TEXTURE_CAPACITY; id++) {
             const texture: Pix8 | null = this.textures[id];
             if (!texture) {
                 continue;
@@ -305,7 +313,7 @@ export default class Pix3D extends Pix2D {
             }
         }
 
-        for (let id: number = 0; id < 50; id++) {
+        for (let id: number = 0; id < TEXTURE_CAPACITY; id++) {
             this.pushTexture(id);
         }
     }
@@ -900,11 +908,61 @@ export default class Pix3D extends Pix2D {
         }
     }
 
+    static rgbGroundTriangle(
+        x0: number, x1: number, x2: number, y0: number, y1: number, y2: number,
+        colour0: number, colour1: number, colour2: number
+    ): void {
+        const dx1 = x1 - x0, dx2 = x2 - x0, dy1 = y1 - y0, dy2 = y2 - y0;
+        const area = dx1 * dy2 - dx2 * dy1;
+        if (area === 0) return;
+
+        for (let i = 0; i < 3; i++) {
+            const shift = (2 - i) * 8;
+            const first = (colour0 >> shift) & 255;
+            const d1 = ((colour1 >> shift) & 255) - first;
+            const d2 = ((colour2 >> shift) & 255) - first;
+            const dx = (dy2 * d1 - dy1 * d2) / area;
+            const dy = (dx1 * d2 - dx2 * d1) / area;
+            this.groundRgb[i * 3] = first - dx * x0 - dy * y0;
+            this.groundRgb[i * 3 + 1] = dx;
+            this.groundRgb[i * 3 + 2] = dy;
+        }
+        // Share the normal ground triangle's exact edges and screen clipping.
+        this.groundRgbActive = true;
+        try {
+            this.gouraudTriangle(x0, x1, x2, y0, y1, y2, 0, 0, 0);
+        } finally {
+            this.groundRgbActive = false;
+        }
+    }
+
+    private static groundRgbRaster(xA: number, xB: number, dst: Int32Array, off: number): void {
+        if (this.hclip) {
+            xA = Math.max(0, xA);
+            xB = Math.min(Pix2D.sizeX, xB);
+        }
+        if (xA >= xB) return;
+        const y = off / Pix2D.width;
+        const [r0, dr, ry, g0, dg, gy, b0, db, by] = this.groundRgb;
+        let r = r0 + dr * xA + ry * y, g = g0 + dg * xA + gy * y, b = b0 + db * xA + by * y;
+        off += xA;
+        for (let x = xA; x < xB; x++) {
+            dst[off++] = (Math.max(0, Math.min(255, r)) << 16) | (Math.max(0, Math.min(255, g)) << 8) | Math.max(0, Math.min(255, b));
+            r += dr;
+            g += dg;
+            b += db;
+        }
+    }
+
     private static gouraudRaster(
         xA: number, xB: number,
         colourA: number, colourB: number,
         dst: Int32Array, off: number, len: number
     ): void {
+        if (this.groundRgbActive) {
+            this.groundRgbRaster(xA, xB, dst, off);
+            return;
+        }
         let rgb: number;
 
         if (this.lowDetail) {
