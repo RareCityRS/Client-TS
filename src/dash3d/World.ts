@@ -76,7 +76,8 @@ const TEXTURE_AVERAGE = Uint16Array.of(
     5056, // lava
     41, 41, 41, 41, 41, 41, 41, 41, 41, 41, 41, 41, 41, 41,
     3131, // pebblefloor
-    41, 41, 41
+    41, 41, 41,
+    39026 // catcity_ice_frosted
 );
 
 const OCCLUDER_LEVELS = 4;
@@ -501,6 +502,10 @@ export default class World {
         }
 
         this.dynamicCount = 0;
+    }
+
+    getSceneSquare(level: number, x: number, z: number): Square | null {
+        return this.squares[level]?.[x]?.[z] ?? null;
     }
 
     getWall(level: number, x: number, z: number): Wall | null {

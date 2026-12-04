@@ -9,6 +9,7 @@ import MobileKeyboard from '#/client/MobileKeyboard.js';
 import MouseTracking from '#/client/MouseTracking.js';
 import Skill from '#/client/Skill.js';
 import TitleFlames from '#/client/TitleFlames.js';
+import CatCitySnow from '#/client/weather/CatCitySnow.js';
 
 import FloType from '#/config/FloType.js';
 import SeqType, { PostanimMove, PreanimMove, RestartMode } from '#/config/SeqType.js';
@@ -73,6 +74,8 @@ import WordPack from '#/wordfilter/WordPack.js';
 import JagFX from '#/sound/JagFX.js';
 
 const CLIENT_VERSION = 289;
+const CAT_CITY_SNOW_FPS = 10;
+const AGILITY_SKILL = Skill.names.indexOf('agility');
 
 const MAX_PLAYER_COUNT = 2048;
 const LOCAL_PLAYER_INDEX = 2047;
@@ -564,12 +567,16 @@ export class Client extends GameShell {
     private idkDesignButton1: Pix32 | null = null;
     private idkDesignButton2: Pix32 | null = null;
     private readonly searchParams: URLSearchParams;
+    private readonly catCitySnow: CatCitySnow;
+    private catCitySnowRunning = false;
+    private catCitySnowVisible = true;
 
     // ----
 
     constructor(nodeid: number, lowmem: boolean, members: boolean) {
         super();
         this.searchParams = new URLSearchParams(window.location.search);
+        this.catCitySnow = new CatCitySnow('city');
 
         if (typeof nodeid === 'undefined' || typeof lowmem === 'undefined' || typeof members === 'undefined') {
             return;
@@ -2485,6 +2492,7 @@ export class Client extends GameShell {
         this.loginPass = '';
 
         this.clearCaches();
+        this.catCitySnow.reset();
         this.world?.resetMap();
 
         for (let level: number = 0; level < BuildArea.LEVELS; level++) {
@@ -3148,6 +3156,9 @@ export class Client extends GameShell {
                                 } catch (_e) {
                                     // empty
                                 }
+                            } else if (this.chatInput === '::snowfall') {
+                                this.catCitySnowVisible = !this.catCitySnowVisible;
+                                this.addChat(0, this.catCitySnowVisible ? 'Snowfall toggled on.' : 'Snowfall toggled off.', '');
                             } else if (this.chatInput.startsWith('::')) {
                                 this.out.p1Enc(ClientProt.CLIENT_CHEAT);
                                 this.out.p1(this.chatInput.length - 2 + 1);
@@ -3532,6 +3543,7 @@ export class Client extends GameShell {
     }
 
     private movePlayers(): void {
+        this.catCitySnowRunning = false;
         for (let i: number = -1; i < this.playerCount; i++) {
             let index: number;
             if (i === -1) {
@@ -3545,6 +3557,7 @@ export class Client extends GameShell {
                 this.moveEntity(player);
             }
         }
+        this.catCitySnow.stepRun(this.catCitySnowRunning);
     }
 
     private moveNpcs(): void {
@@ -3727,7 +3740,8 @@ export class Client extends GameShell {
             moveSpeed = 8;
             e.animDelayMove--;
         }
-        if (e.routeRun[e.routeLength - 1]) {
+        const running = e.routeRun[e.routeLength - 1];
+        if (running) {
             moveSpeed <<= 0x1;
         }
 
@@ -3756,6 +3770,10 @@ export class Client extends GameShell {
             if (e.z < dstZ) {
                 e.z = dstZ;
             }
+        }
+
+        if (running && e === this.localPlayer && (e.x !== x || e.z !== z)) {
+            this.catCitySnowRunning = true;
         }
 
         if (e.x === dstX && e.z === dstZ) {
@@ -4311,6 +4329,21 @@ export class Client extends GameShell {
         Model.mouseY = this.mouseY - 4;
 
         Pix2D.cls();
+        if (this.catCitySnowVisible && this.world && this.groundh && this.localPlayer) {
+            const playerX = this.mapBuildBaseX + this.localPlayer.x / 128;
+            const playerZ = this.mapBuildBaseZ + this.localPlayer.z / 128;
+            if (this.catCitySnow.isActive(this.minusedlevel, playerX, playerZ)) {
+                this.catCitySnow.draw({
+                    world: this.world, groundh: this.groundh, mapl: this.mapl, collision: this.collision[this.minusedlevel],
+                    originX: this.mapBuildBaseX, originZ: this.mapBuildBaseZ, playerX, playerZ,
+                    playerPlane: this.minusedlevel, playerY: this.getAvH(this.localPlayer.x, this.localPlayer.z, this.minusedlevel),
+                    agility: this.statEffectiveLevel[AGILITY_SKILL],
+                    time: Math.floor(Client.loopCycle * CAT_CITY_SNOW_FPS / 50) / CAT_CITY_SNOW_FPS,
+                    eyeX: this.camX, eyeY: this.camY, eyeZ: this.camZ, yaw: this.camYaw, pitch: this.camPitch,
+                    drawPlane: level, width: Pix2D.width, height: Pix2D.height, zoomScale: 1
+                });
+            }
+        }
         this.world?.renderAll(this.camX, this.camY, this.camZ, level, this.camYaw, this.camPitch);
         this.world?.removeSprites();
         this.entityOverlays();
@@ -5237,6 +5270,7 @@ export class Client extends GameShell {
             this.projectiles.clear();
             Pix3D.clearTexels();
             this.clearCaches();
+            this.catCitySnow.reset();
             this.world?.resetMap();
 
             for (let level: number = 0; level < BuildArea.LEVELS; level++) {
@@ -7643,6 +7677,9 @@ export class Client extends GameShell {
             return;
         }
 
+        if (layer !== LocLayer.WALL_DECOR || (id >= 0 && LOC_SHAPE_TO_LAYER[shape] !== LocLayer.WALL_DECOR)) {
+            this.catCitySnow.invalidateAccess(level);
+        }
         let typecode: number = 0;
         if (layer === LocLayer.WALL) {
             typecode = this.world.wallType(level, x, z);

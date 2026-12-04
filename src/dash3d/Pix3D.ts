@@ -4,6 +4,8 @@ import Pix8 from '#/graphics/Pix8.js';
 import JagFile from '#/io/JagFile.js';
 import { Int32Array2d, TypedArray1d } from '#/util/Arrays.js';
 
+const TEXTURE_CAPACITY = 51;
+
 export default class Pix3D extends Pix2D {
     static lowMem: boolean = false;
     static lowDetail: boolean = true;
@@ -14,12 +16,12 @@ export default class Pix3D extends Pix2D {
     static cosTable: Int32Array = new Int32Array(2048);
     static colourTable: Int32Array = new Int32Array(65536);
 
-    static textures: (Pix8 | null)[] = new TypedArray1d(50, null);
-    private static texTrans: boolean[] = new TypedArray1d(50, false);
-    private static texAverage: Int32Array = new Int32Array(50);
-    static activeTexels: (Int32Array | null)[] = new TypedArray1d(50, null);
-    static texCycle: Int32Array = new Int32Array(50);
-    static texPal: (Int32Array | null)[] = new TypedArray1d(50, null);
+    static textures: (Pix8 | null)[] = new TypedArray1d(TEXTURE_CAPACITY, null);
+    private static texTrans: boolean[] = new TypedArray1d(TEXTURE_CAPACITY, false);
+    private static texAverage: Int32Array = new Int32Array(TEXTURE_CAPACITY);
+    static activeTexels: (Int32Array | null)[] = new TypedArray1d(TEXTURE_CAPACITY, null);
+    static texCycle: Int32Array = new Int32Array(TEXTURE_CAPACITY);
+    static texPal: (Int32Array | null)[] = new TypedArray1d(TEXTURE_CAPACITY, null);
     static numTextures: number = 0;
     static originX: number = 0;
     static originY: number = 0;
@@ -90,8 +92,12 @@ export default class Pix3D extends Pix2D {
 
     static unpackTextures(textures: JagFile): void {
         this.numTextures = 0;
+        this.textures.fill(null);
+        this.texAverage.fill(0);
+        this.texPal.fill(null);
 
-        for (let i: number = 0; i < 50; i++) {
+        for (let i: number = 0; i < TEXTURE_CAPACITY; i++) {
+            this.pushTexture(i);
             try {
                 this.textures[i] = Pix8.depack(textures, i.toString());
 
@@ -288,7 +294,7 @@ export default class Pix3D extends Pix2D {
             }
         }
 
-        for (let id: number = 0; id < 50; id++) {
+        for (let id: number = 0; id < TEXTURE_CAPACITY; id++) {
             const texture: Pix8 | null = this.textures[id];
             if (!texture) {
                 continue;
@@ -309,7 +315,7 @@ export default class Pix3D extends Pix2D {
             }
         }
 
-        for (let id: number = 0; id < 50; id++) {
+        for (let id: number = 0; id < TEXTURE_CAPACITY; id++) {
             this.pushTexture(id);
         }
     }
